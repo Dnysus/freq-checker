@@ -1,7 +1,6 @@
 """Script to find and export duplicate values from a CSV or Excel file."""
 import argparse
-import sys
-import pandas as pd
+import sqlite3
 from freq_checker.core import find_duplicates
 from freq_checker.visualize import generate_plot
 from freq_checker.fuzzy import find_fuzzy_duplicates, find_phonetic_duplicates
@@ -35,6 +34,7 @@ def main():
     # Exact match options
     parser.add_argument("--ignore-case", action="store_true", help="Ignore case (exact match)")
     parser.add_argument("--trim", action="store_true", help="Trim whitespace (exact match)")
+    parser.add_argument("--chunksize", type=int, help="Rows per chunk for exact CSV matching")
     
     # Advanced options
     parser.add_argument("--fuzzy", action="store_true", help="Use fuzzy matching")
@@ -45,6 +45,11 @@ def main():
     parser.add_argument("--report", action="store_true", help="Generate HTML report")
 
     args = parser.parse_args()
+    if args.chunksize is not None:
+        if args.chunksize <= 0:
+            parser.error("--chunksize must be positive")
+        if args.fuzzy or args.phonetic:
+            parser.error("--chunksize supports exact matching only")
 
     # Interactive mode if arguments are missing
     if args.input is None or args.column is None:
@@ -65,23 +70,26 @@ def main():
         threshold = args.threshold
         phonetic = args.phonetic
 
+    columns = [c.strip() for c in column.split(',')]
+    exact = not fuzzy and not phonetic
     try:
-        df = load_data(input_path)
+        df = load_data(input_path, chunksize=args.chunksize, columns=columns if exact else None)
     except FileNotFoundError:
         print(f"Error: File not found: {input_path}")
         return
     except Exception as e:
+        if args.chunksize is not None:
+            parser.error(str(e))
         print(f"Error reading file: {e}")
         return
 
-    # Parse columns (allow comma separation)
-    columns = [c.strip() for c in column.split(',')]
-    
     # 1. Exact Duplicates
-    if not fuzzy and not phonetic:
+    if exact:
         try:
             results = find_duplicates(df, columns, ignore_case, trim)
-        except ValueError as e:
+        except (ValueError, OSError, sqlite3.Error) as e:
+            if args.chunksize is not None:
+                parser.error(str(e))
             print(f"Error: {e}")
             return
             

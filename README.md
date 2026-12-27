@@ -27,6 +27,9 @@ python main.py "path/to/file.csv" "Column name"
 - `-o`, `--output`: Path to save the results.
 - `--ignore-case`: Treat "Apple" and "apple" as duplicates.
 - `--trim`: Treat " Apple " and "Apple" as duplicates.
+- `--chunksize N`: Read N rows at a time for exact CSV matches. Use a positive integer.
+
+With or without chunking, exact CSV comparisons read the requested columns as text so identifiers like `001` and `1` stay distinct. Chunking uses a temporary SQLite database for per-key counts, including values seen only once in a chunk. Allow temporary disk space for the distinct keys. The final duplicate rows still need to fit in memory. Excel input, fuzzy matching and phonetic matching require a full read.
 
 #### 2. Advanced Matching
 - `--fuzzy`: Find similar strings (e.g., "John Doe" vs "Jon Doe").
@@ -42,6 +45,11 @@ python main.py "path/to/file.csv" "Column name"
 **Exact Match (Cleaned):**
 ```bash
 python main.py data.csv "Email" --ignore-case --trim -o results.csv
+```
+
+**Large CSV, matching the combination of two columns**
+```bash
+python main.py data.csv "Name,City" --chunksize 10000 --trim --ignore-case -o duplicates.csv
 ```
 
 **Fuzzy Match (Typos):**
